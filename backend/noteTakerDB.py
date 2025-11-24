@@ -8,7 +8,7 @@ app = Flask(__name__)
 CORS(app) 
 
 # Database Configuration
-app.config['SQLALCHEMY_DATABASE_URI'] = 'postgresql://postgres:4her@localhost/NoteTakerDB'
+app.config['SQLALCHEMY_DATABASE_URI'] = 'postgresql://postgres:pasword@localhost/NoteTakerDB'
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
 db = SQLAlchemy(app)
