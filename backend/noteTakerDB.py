@@ -4,14 +4,21 @@ from datetime import datetime
 from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy import desc
 
-app = Flask(__name__)
-CORS(app) 
+from config import allowed_origins, database_url
+from rate_limit import RateLimiter
 
-# Database Configuration
-app.config['SQLALCHEMY_DATABASE_URI'] = 'postgresql://postgres:pasword@localhost/NoteTakerDB'
+app = Flask(__name__)
+# Only the deployed frontend (and local dev) may call the API from a browser.
+CORS(app, origins=allowed_origins())
+
+# Database Configuration: DATABASE_URL is set by Neon on Vercel (or in your shell locally)
+app.config['SQLALCHEMY_DATABASE_URI'] = database_url('DATABASE_URL')
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
+# Serverless databases close idle connections; check each one before use.
+app.config['SQLALCHEMY_ENGINE_OPTIONS'] = {'pool_pre_ping': True}
 
 db = SQLAlchemy(app)
+limiter = RateLimiter(db)
 
 
 
@@ -26,11 +33,25 @@ class Note(db.Model):
 
     def to_dict(self):
         return {"id": self.id, "title": self.title.title(), "desc": self.desc.capitalize(), "time": self.time, "created": self.created}
-    
+
+
+# Create the tables on start-up: on Vercel the `__main__` block below never runs.
+with app.app_context():
+    db.create_all()
+
+
+def missing_fields(data, fields):
+    """Names of required fields that are absent or empty, for a clear 400."""
+    return [f for f in fields if not str(data.get(f, '')).strip()]
+
 
 @app.route('/notes', methods=['POST'])
+@limiter.limit_writes
 def add_note():
-    data = request.get_json()
+    data = request.get_json(silent=True) or {}
+    missing = missing_fields(data, ['title', 'desc', 'time'])
+    if missing:
+        return jsonify({"error": f"Missing {', '.join(missing)}."}), 400
     new_note = Note(title=data['title'].lower(), desc=data['desc'], time=data['time'])
     db.session.add(new_note)
     db.session.commit()
@@ -54,7 +75,7 @@ def get_notes():
 
 @app.route('/notes/<int:id>', methods=['GET'])
 def get_note(id):
-    note = Note.query.get(id)
+    note = db.session.get(Note, id)
     if not note:
         return jsonify({"error": "Note not found"}), 404
     return jsonify(note.to_dict()), 200
@@ -65,16 +86,17 @@ def get_note(id):
 #     User.query.filter_by(username='alice').first()
 #     User.query.filter(User.email.like('%@example.com')).all() 
 
-#     note = Note.query.get(id)
+#     note = db.session.get(Note, id)
 #     if not note:
 #         return jsonify({"error": "Note not found"}), 404
 #     return jsonify(note.to_dict()), 200
 
 
 @app.route('/notes/<int:id>', methods=['PUT'])
+@limiter.limit_writes
 def update_note(id):
-    data = request.get_json()
-    note = Note.query.get(id)
+    data = request.get_json(silent=True) or {}
+    note = db.session.get(Note, id)
     if not note:
         return jsonify({"error": "Note not found"}), 404
     note.title = data.get('title', note.title)
@@ -86,8 +108,9 @@ def update_note(id):
 
 
 @app.route('/notes/<int:id>', methods=['DELETE'])
+@limiter.limit_writes
 def delete_note(id):
-    note = Note.query.get(id)
+    note = db.session.get(Note, id)
     if not note:
         return jsonify({"error": "Note not found"}), 404
     db.session.delete(note)
@@ -98,6 +121,4 @@ def delete_note(id):
 
 
 if __name__ == '__main__':
-    with app.app_context():
-        db.create_all()
     app.run(debug=True)
