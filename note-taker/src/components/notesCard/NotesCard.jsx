@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import "./NotesCard.css";
-import { fetchNotes } from "../../api";
+import { fetchNotes, createNote, removeNote } from "../../api";
 import Note from "../note/Note";
 import { AiOutlineDelete } from "react-icons/ai";
 import { AiOutlineEdit } from "react-icons/ai";
@@ -125,14 +125,20 @@ const NotesCard = () => {
 
   //
 
-  useEffect(() => {
-    getNotes();
-  }, []);
-
   async function getNotes() {
-    const data = await fetchNotes();
-    setNotes(data);
+    try {
+      setNotes(await fetchNotes());
+    } catch (err) {
+      console.error(err);
+    }
   }
+
+  // Load the notes once when the page opens
+  useEffect(() => {
+    fetchNotes()
+      .then(setNotes)
+      .catch((err) => console.error(err));
+  }, []);
 
   // function fetchNotes() {
   //   fetch("http://127.0.0.1:5000/notes")
@@ -149,16 +155,12 @@ const NotesCard = () => {
     const newNote = { title: title, desc: desc, time: time };
 
     try {
-      await fetch("http://localhost:5000/notes", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(newNote),
-      });
+      await createNote(newNote);
       alert("Note added!");
       getNotes();
     } catch (err) {
-      console.log(err);
-      alert("Action failed");
+      // Shows the backend's message, e.g. when the daily limit is reached
+      alert(err.message);
     }
   };
 
@@ -167,14 +169,13 @@ const NotesCard = () => {
   }
 
   const deleteNote = async (noteID) => {
-    await fetch(`http://localhost:5000/notes/${noteID}`, {
-      method: "DELETE",
-      headers: { "Content-Type": "application/json" },
-    });
-
-    getNotes();
-
-    alert("Note Deleted!");
+    try {
+      await removeNote(noteID);
+      getNotes();
+      alert("Note Deleted!");
+    } catch (err) {
+      alert(err.message);
+    }
   };
 
   return (

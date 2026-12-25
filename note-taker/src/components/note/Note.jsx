@@ -1,22 +1,16 @@
 import React, { useEffect, useState } from "react";
 import "./Note.css";
+import { fetchNote } from "../../api";
 
 const Note = ({ noteID, modalState }) => {
   const [note, setNote] = useState({});
 
+  // Load the note whenever the opened note changes
   useEffect(() => {
-    fetchNote();
-  }, []);
-
-  function fetchNote() {
-    fetch(`http://127.0.0.1:5000/notes/${noteID}`)
-      .then((res) => res.json())
-      .then((data) => {
-        console.log(data);
-        setNote(data);
-      })
+    fetchNote(noteID)
+      .then((data) => setNote(data))
       .catch((err) => console.error("Error:", err));
-  }
+  }, [noteID]);
 
   return (
     <>
